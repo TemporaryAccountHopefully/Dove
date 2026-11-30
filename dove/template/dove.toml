@@ -12,3 +12,7 @@ startup_timeout = 15
 database = "dove"
 # For an external server, set managed = false and provide its URI:
 # uri = "mongodb://localhost:27017"
+
+[scheduler]
+enabled = true
+poll_interval_seconds = 1

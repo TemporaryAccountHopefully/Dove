@@ -41,7 +41,22 @@ def _import_module(name):
         raise RuntimeError(f"Failed to import module {name}: {error}") from error
 
 
-def serve(host=None, port=None, no_mongo=False):
+def discover_schedules(package):
+    from .scheduler import Schedule, validate_schedules
+    schedules = []
+    seen = set()
+    def visit(module):
+        for value in vars(module).values():
+            if isinstance(value, Schedule) and id(value) not in seen:
+                schedules.append(value)
+                seen.add(id(value))
+        for info in pkgutil.iter_modules(module.__path__, module.__name__ + ".") if hasattr(module, "__path__") else ():
+            visit(_import_module(info.name))
+    visit(package)
+    return validate_schedules(schedules)
+
+
+def serve(host=None, port=None, no_mongo=False, no_scheduler=False):
     project = Path.cwd()
     if not (project / "app.py").is_file() or not (project / "dove.toml").is_file():
         raise ValueError("Run dove serve from a project containing app.py and dove.toml")
@@ -50,14 +65,15 @@ def serve(host=None, port=None, no_mongo=False):
         config = tomllib.load(source)
     if no_mongo:
         config.setdefault("mongodb", {})["enabled"] = False
+    if no_scheduler:
+        config.setdefault("scheduler", {})["enabled"] = False
     application = _import_module("app").app
     application.config = config
     from .databases.process import MongoProcess
     mongo = MongoProcess(project, config.get("mongodb", {}))
     try:
         mongo.start()
-        application.start()
-        for package_name in ("interfaces.api", "execution.jobs", "execution.schedules"):
+        for package_name in ("interfaces.api", "execution.jobs"):
             package = _import_module(package_name)
             def discover(package):
                 for info in pkgutil.iter_modules(package.__path__, package.__name__ + "."):
@@ -65,6 +81,9 @@ def serve(host=None, port=None, no_mongo=False):
                     if info.ispkg:
                         discover(module)
             discover(package)
+        application.schedules = discover_schedules(_import_module("execution.schedules"))
+        print(f"Discovered {len(application.schedules)} schedules: {', '.join(s.name for s in application.schedules) or '(none)'}", flush=True)
+        application.start()
         server = config.get("server", {})
         server_host = host if host is not None else server.get("host", "127.0.0.1")
         server_port = port if port is not None else server.get("port", 8000)
@@ -87,13 +106,14 @@ def main(argv=None):
     run.add_argument("--host")
     run.add_argument("--port", type=int)
     run.add_argument("--no-mongo", action="store_true", help="Disable MongoDB for this run")
+    run.add_argument("--no-scheduler", action="store_true", help="Disable the scheduler for this run")
     args = parser.parse_args(argv)
     try:
         if args.command == "create":
             destination = create_project(args.project_name)
             print(f"Created project at {destination}\n\nNext:\n  cd {destination}\n  dove serve")
         elif args.command == "serve":
-            serve(args.host, args.port, args.no_mongo)
+            serve(args.host, args.port, args.no_mongo, no_scheduler=True) if args.no_scheduler else serve(args.host, args.port, args.no_mongo)
         else:
             parser.print_help()
     except (ValueError, OSError, RuntimeError) as error:

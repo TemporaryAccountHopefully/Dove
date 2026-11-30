@@ -18,6 +18,8 @@ class Dove:
         self._lock = Lock()
         self._worker = Worker(self._queue, self.databases, self._update)
         self.config = {}
+        self.schedules = []
+        self._scheduler = None
 
         self._started = False
 
@@ -46,14 +48,26 @@ class Dove:
                     self.databases.register_mongodb(name, settings["uri"], settings["database"])
             print("Starting Dove worker", flush=True)
             self._worker.start()
+            scheduler_config = self.config.get("scheduler", {})
+            if scheduler_config.get("enabled", True):
+                from .scheduler import Scheduler, MongoState
+                state = MongoState(self.databases["default"]["dove_schedule_state"]) if self.databases.enabled and self.schedules else None
+                self._scheduler = Scheduler(self, self.schedules, state, scheduler_config.get("poll_interval_seconds", 1))
+                self._scheduler.start()
             self._started = True
         except BaseException:
+            self._worker.stop()
             self.databases.close()
             raise
 
     def stop(self):
         try:
+            if self._scheduler is not None:
+                self._scheduler.stop()
             self._worker.stop()
+            if self._scheduler is not None:
+                self._scheduler.release()
+                self._scheduler = None
         finally:
             self.databases.close()
             self._started = False

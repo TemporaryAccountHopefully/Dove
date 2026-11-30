@@ -20,3 +20,32 @@ or `self.collection("default", "items")`; Dove owns and reuses the clients.
 For immediate execution use `result = app.run(ExampleJob("hello"))`.
 Use `app.submit(job)` for background work. The queue and job records are in
 memory and are lost on process restart. Schedules can create and submit jobs.
+
+## Schedules
+
+Put schedule modules in `execution/schedules`. A schedule is a trigger that
+creates an ordinary queued job; importing a module should not execute jobs.
+For example, using your own job and input types:
+
+```python
+from datetime import timedelta
+from dove import Schedule
+from execution.jobs.refresh_topics import RefreshTopicsInput, RefreshTopicsJob
+
+def create_job():
+    return RefreshTopicsJob(RefreshTopicsInput())
+
+schedule = Schedule(name="refresh-topics", job_factory=create_job,
+                    every=timedelta(hours=1))
+```
+
+Use `cron="0 4 * * *", timezone="America/Los_Angeles"` instead of `every`
+for a five-field cron schedule. IANA time zones default to UTC. Names must be
+unique and factories must return jobs. `run_on_start` defaults to false.
+Scheduled jobs use the same queue, context, retries and status as other jobs;
+a schedule does not overlap itself and missed runs coalesce into one. MongoDB
+persists schedule state and coordinates server processes with leases. Without
+MongoDB, state is lost on restart and multi-process duplicate protection is
+unavailable. The queue itself is always in memory; jobs should tolerate retries
+and duplicates. Disable scheduling with `dove serve --no-scheduler` or
+`[scheduler] enabled = false` in `dove.toml`.
