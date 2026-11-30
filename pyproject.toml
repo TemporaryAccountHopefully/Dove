@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dove-framework"
+version = "0.1.0"
+description = "A small backend job framework"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn", "pymongo"]
+
+[project.scripts]
+dove = "dove.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["dove*"]
+
+[tool.setuptools.package-data]
+"dove.template" = ["*.toml", "*.md", ".gitignore", "**/*.md"]

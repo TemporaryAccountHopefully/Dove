@@ -1,0 +1,14 @@
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[mongodb]
+enabled = true
+managed = true
+dbpath = "databases/database"
+host = "127.0.0.1"
+port = 27017
+startup_timeout = 15
+database = "dove"
+# For an external server, set managed = false and provide its URI:
+# uri = "mongodb://localhost:27017"

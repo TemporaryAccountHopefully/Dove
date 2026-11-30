@@ -1,0 +1,10 @@
+# Local MongoDB data
+/databases/database/
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+.venv/
+
+# Dove runtime logs
+/.dove/
